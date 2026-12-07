@@ -13,7 +13,7 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
-<script>window.APP_VERSION = "27.11-d89ef4";</script>
+<script>window.APP_VERSION = "07.12-54e9fe";</script>
 <title>Рацион дня</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -150,8 +150,8 @@ body.sheet-open { overflow: hidden; }
 
 /* вкладки */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
-.tabs nav { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
-.tab { height: 58px; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.tabs nav { max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tab { height: 58px; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 11px; min-width: 0; font-weight: 600; color: var(--muted); }
 .tab svg { width: 22px; height: 22px; }
 .tab[aria-current="page"] { color: var(--accent); }
 
@@ -348,6 +348,20 @@ body.sheet-open { overflow: hidden; }
 [hidden] { display: none !important; }
 /* «Цели»: о себе и расчёт */
 .prof { display: grid; gap: 12px; }
+/* программа тренировок */
+.tday { padding-bottom: 6px; }
+.tday.today { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--accent); }
+.tday-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.tday-h b { font-family: var(--f-display); font-weight: 800; font-size: 18px; }
+.tday-h > span:last-child { margin-left: auto; color: var(--muted); font-size: 13px; }
+.tday-h .pill { padding: 2px 8px; font-size: 11.5px; background: var(--accent-soft); color: var(--accent); }
+.tex { list-style: none; margin: 0; padding: 0; counter-reset: tex; }
+.tex li { counter-increment: tex; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); }
+.tex li:first-child { border-top: 0; }
+.tex li::before { content: counter(tex); color: var(--muted); font-size: 12px; font-weight: 600; }
+.tex-n { display: grid; font-weight: 500; font-size: 14.5px; }
+.tex-n small, .tex-s small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.tex-s { display: grid; text-align: right; font-weight: 700; font-size: 14px; white-space: nowrap; }
 .card > .goal.goalbtn { width: 100%; text-align: left; border-top: 1px solid var(--line); }
 .gl { display: grid; font-weight: 500; }
 .gl small { color: var(--muted); font-size: 12px; font-weight: 400; }
@@ -1311,6 +1325,7 @@ const IC = {
   prot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13c-2-2-2-5 0-7s5-2 7 0l5 5c2 2 2 5 0 7s-5 2-7 0z"/><path d="M9 10l5 5"/></svg>',
   trend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
   goal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  gym: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
@@ -1323,8 +1338,9 @@ function render() {
   if (view.tab === 'report') $app.innerHTML = renderReport();
   else if (view.tab === 'dyn') $app.innerHTML = renderDynamics();
   else if (view.tab === 'protein') $app.innerHTML = renderProtein();
+  else if (view.tab === 'train') $app.innerHTML = renderTrain();
   else $app.innerHTML = renderGoals();
-  $tabs.innerHTML = [['report', 'Разбор', IC.doc], ['dyn', 'Динамика', IC.trend], ['protein', 'Белок', IC.prot], ['goals', 'Цели', IC.goal]]
+  $tabs.innerHTML = [['report', 'Разбор', IC.doc], ['dyn', 'Динамика', IC.trend], ['protein', 'Белок', IC.prot], ['train', 'Тренировки', IC.gym], ['goals', 'Цели', IC.goal]]
     .map(([k, n, ic]) => `<button class="tab" data-act="tab" data-tab="${k}" ${view.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${n}</span></button>`).join('');
 }
 // уровень отклонения от нормы:
@@ -1600,6 +1616,55 @@ function lineSVG(slots, Rg) {
 }
 function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x || 1))), m = x / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
 function eff(x) { return x.k ? x.p * 100 / x.k : 0; }
+/* ---------- «Программа тренировок»: фулбади 3 раза в неделю, только для чтения ---------- */
+// упражнение: [название, «или» — замена, подходы × повторы, отдых]
+const PROGRAM = [
+  { wd: 1, day: 'Понедельник', focus: 'Плечи, ноги, спина', ex: [
+    ['Жим гантелей сидя', '', '4 × 6–8', '2–3 мин'],
+    ['Приседания со штангой', 'жим ногами', '3 × 6–8', '2–3 мин'],
+    ['Подтягивания', 'тяга верхнего блока', '3 × 6–10', '2 мин'],
+    ['Сведение рук в бабочке (грудь)', 'сведение в кроссовере', '3 × 12–15', '60–90 с'],
+    ['Махи гантелями в стороны', '', '3 × 12–15', '60–90 с'],
+    ['Разведение рук в бабочке на задние дельты', '', '3 × 15', '60 с'],
+  ] },
+  { wd: 3, day: 'Среда', focus: 'Грудь, спина, руки', ex: [
+    ['Жим штанги лёжа', '', '4 × 5–6', '2–3 мин'],
+    ['Румынская тяга', '', '3 × 6–8', '2–3 мин'],
+    ['Тяга штанги или гантели в наклоне', '', '3 × 8–10', '2 мин'],
+    ['Сгибания со штангой на бицепс', '', '3 × 8–12', '60–90 с'],
+    ['Разгибания рук на блоке (трицепс)', '', '3 × 10–12', '60–90 с'],
+    ['Планка', '', '3 × 40–60 с', '60 с'],
+  ] },
+  { wd: 5, day: 'Пятница', focus: 'Плечи, ноги, грудь', ex: [
+    ['Жим гантелей сидя', '', '3 × 8–10', '2 мин'],
+    ['Сплит-ноги', 'жим ногами', '3 × 10 на ногу', '2 мин'],
+    ['Тяга горизонтального блока', '', '3 × 10–12', '90 с'],
+    ['Отжимания на брусьях', '', '3 × 8–12', '2 мин'],
+    ['Суперсет: махи в стороны + разведения в бабочке на задние дельты', '', '3 × 12–15 + 15', '90 с'],
+    ['Суперсет: молотки + разгибания на блоке (трицепс)', '', '3 × 12', '60–90 с'],
+  ] },
+];
+const TRAIN_RULES = [
+  'Подход заканчивайте, когда в запасе остаётся 1–2 повтора.',
+  'Сделали верх диапазона во всех подходах — в следующий раз +2,5 кг (гантели — следующая пара).',
+  'На сушке рабочие веса держим. Падают две тренировки подряд — минус подход в изолирующих, а не вес в базовых; проверьте сон и белок.',
+  'Каждые 6–8 недель — лёгкая неделя: те же упражнения, вдвое меньше подходов.',
+  'Перед жимами — 2 разминочных подхода и вращения с резинкой для плеч.',
+  'Жим гантелей сидя: спинка 75–85°, тяжёлые гантели — с коленей толчком ног.',
+];
+function renderTrain() {
+  const today = new Date().getDay();
+  return `<h1 class="page-h">Программа тренировок</h1>
+    <p class="page-sub">Фулбади 3 раза в неделю на базовых упражнениях, плечи — в понедельник и пятницу.</p>
+    <div class="stack">
+      ${PROGRAM.map(d => `<div class="card tday${d.wd === today ? ' today' : ''}">
+        <div class="tday-h"><b>${d.day}</b>${d.wd === today ? '<span class="pill">сегодня</span>' : ''}<span>${d.focus}</span></div>
+        <ol class="tex">${d.ex.map(([n, alt, sets, rest]) => `<li><span class="tex-n">${esc(n)}${alt ? `<small>или ${esc(alt)}</small>` : ''}</span><span class="tex-s num">${esc(sets)}<small>отдых ${esc(rest)}</small></span></li>`).join('')}</ol>
+      </div>`).join('')}
+      <div class="sec-h">Как прогрессировать</div>
+      <div class="card"><ol class="rules">${TRAIN_RULES.map(r => `<li>${esc(r)}</li>`).join('')}</ol></div>
+    </div>`;
+}
 function renderProtein() {
   const list = proteins();
   let h = `<div class="ph"><h1 class="page-h">Белок</h1><button class="addprod" data-act="padd">${IC.plus}Добавить</button></div>
@@ -1836,7 +1901,7 @@ document.addEventListener('touchmove', e => { if (e.touches && e.touches.length 
 /* ---------- старт ---------- */
 loadLocal();
 const h0 = (location.hash || '').slice(1);
-if (['report', 'dyn', 'protein', 'goals'].includes(h0)) view.tab = h0;
+if (['report', 'dyn', 'protein', 'train', 'goals'].includes(h0)) view.tab = h0;
 render();
 initRemote();
 </script>
