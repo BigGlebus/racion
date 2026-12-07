@@ -437,6 +437,15 @@ body.sheet-open { overflow: hidden; }
 .mi { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); gap: 6px; text-align: right; font-size: 12.5px; color: var(--muted); padding: 6px 0; border-top: 1px dashed var(--line); }
 .mi-n { text-align: left; color: var(--ink); display: grid; min-width: 0; }
 .mi-n small { color: var(--muted); font-size: 11.5px; }
+.manual { margin-top: 10px; display: grid; gap: 8px; }
+.mlist { padding-block: 6px; }
+.mrow2 { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.mrow2:first-child { border-top: 0; }
+.mn2 { flex: 1; display: grid; min-width: 0; }
+.mn2 b { font-weight: 600; }
+.mn2 small { color: var(--muted); font-size: 12px; }
+.manadd { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 12px; border-radius: 14px; font-size: 14.5px; }
+.manadd svg { width: 16px; height: 16px; }
 /* рекомендации */
 .recs { display: grid; gap: 8px; }
 .rec { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 12px 14px; display: grid; gap: 4px; border-left: 4px solid var(--accent); }
@@ -1070,7 +1079,60 @@ function cardChecks(all) {
   for (const r of S.reports) for (const m of r.meals) for (const it of m.items) { const g = grams(it.portion); if (g && g >= 15 && it.k != null) (seen[nmH(it.n)] = seen[nmH(it.n)] || []).push(it.k * 100 / g); }
   return all.map(it => { const msg = cardCheck(it, seen); return msg ? { item: it, msg } : null; }).filter(Boolean);
 }
+/* ---------- своё к итогу дня: КБЖУ, внесённые вручную ---------- */
+// запись: { id, n, meal, k, p, f, c } в r.manual. В разборе и динамике день считается вместе с ними
+function withManual(r) {
+  if (!r || !Array.isArray(r.manual) || !r.manual.length) return r;
+  const keys = [...new Set([...MEALS.map(m => m.key), ...r.meals.map(m => m.name)])];
+  const meals = keys.map(key => {
+    const src = r.meals.find(x => x.name === key) || { name: key, items: [], total: null };
+    const add = r.manual.filter(x => x.meal === key).map(x => ({ n: x.n || 'Своё блюдо', portion: 'внесено вручную', k: x.k, p: x.p, f: x.f, c: x.c, sug: null, fib: null, manual: x.id }));
+    if (!add.length) return src;
+    const base = src.items.length ? (src.total || sumItems(src.items)) : zeroT();
+    return { ...src, items: [...src.items, ...add], total: addT({ ...base }, sumItems(add)) };
+  });
+  return { ...r, meals, total: addT({ ...(r.total || zeroT()) }, sumItems(r.manual)) };
+}
+// приём по времени суток — для сегодняшнего дня
+function mealNow() { const h = new Date().getHours(); return h < 11 ? 'Завтрак' : h < 16 ? 'Обед' : h < 21 ? 'Ужин' : 'Перекус/Другое'; }
+function manualForm(rid) {
+  const R = S.reports.find(r => r.id === rid); if (!R) return;
+  let meal = R.key === todayKey() ? mealNow() : 'Перекус/Другое';
+  hideToast();
+  openSheet({
+    draw(el) {
+      const segs = () => MEALS.map(m => `<button type="button" data-mm="${m.key}" aria-selected="${m.key === meal}">${m.n}</button>`).join('');
+      el.innerHTML = `<div class="sw-head"><span class="eyebrow">${esc(shortDate(R))}</span><h3 class="sh-h">Добавить к итогу дня</h3><p class="sh-sub">Блюдо, которое удобнее посчитать самому, чем вносить по ингредиентам.</p></div>
+        <form id="mform" class="form" novalidate>
+          <label class="fld"><span>Название (необязательно)</span><input id="mf-n" maxlength="60" autocomplete="off" placeholder="Например, суп домашний"></label>
+          <div class="fld"><span>Приём</span><div class="segs seg4" id="mf-meal">${segs()}</div></div>
+          <div class="frow4">
+            <label class="fld"><span>Ккал</span><input id="mf-k" inputmode="decimal" autocomplete="off" placeholder="—"></label>
+            <label class="fld"><span>Белки</span><input id="mf-p" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+            <label class="fld"><span>Жиры</span><input id="mf-f" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+            <label class="fld"><span>Углев.</span><input id="mf-c" inputmode="decimal" autocomplete="off" placeholder="0"></label>
+          </div>
+          <p class="rule-hint" style="margin:0">Граммы на всю съеденную порцию. Калории можно не вписывать — посчитаю по БЖУ.</p>
+          <button class="primary" type="submit">Добавить</button>
+        </form>`;
+      el.querySelector('#mf-meal').addEventListener('click', e => { const b = e.target.closest('[data-mm]'); if (!b) return; meal = b.dataset.mm; el.querySelector('#mf-meal').innerHTML = segs(); });
+      el.querySelector('#mform').addEventListener('submit', e => {
+        e.preventDefault();
+        const v = id => { const s = String(el.querySelector(id).value).trim().replace(',', '.'); return s === '' ? null : parseFloat(s); };
+        const p = v('#mf-p') ?? 0, f = v('#mf-f') ?? 0, c = v('#mf-c') ?? 0;
+        let k = v('#mf-k');
+        if (![p, f, c].every(x => isFinite(x) && x >= 0) || (k != null && !(isFinite(k) && k >= 0))) { toast('Впишите числа: калории и граммы белков, жиров, углеводов'); return; }
+        if (k == null) k = Math.round(p * 4 + f * 9 + c * 4);
+        if (!k) { toast('Впишите калории или БЖУ'); return; }
+        pushUndo();
+        R.manual = [...(R.manual || []), { id: uid(), n: el.querySelector('#mf-n').value.trim(), meal, k, p, f, c }];
+        closeSheet(); commit(); toast('Добавлено к итогу дня', true);
+      });
+    },
+  });
+}
 function analyze(R) {
+  R = withManual(R);
   const meals = MEALS.map(m => { const r = R.meals.find(x => x.name === m.key); const items = r ? r.items : []; return { ...m, items, total: items.length ? (r.total || sumItems(items)) : null }; });
   // копии продуктов с приёмом — советы и разбор ссылаются на один и тот же объект
   const all = meals.flatMap(m => m.items.map((it, idx) => ({ ...it, meal: m.n, mealKey: m.key, idx })));
@@ -1397,6 +1459,8 @@ function renderReport() {
     </details>`;
   }
   h += `</div><p class="rule-hint page-foot">Цвет — против нормы приёма: это доля дня (завтрак 25%, обед и ужин по 30%, перекус 15%). Нажмите на приём — покажу продукты.</p>`;
+  const man = (S.reports.find(r => r.id === R.id) || {}).manual || [];
+  h += `<div class="manual">${man.length ? `<div class="sec-h">Добавлено вручную</div><div class="card mlist">${man.map(x => `<div class="mrow2"><span class="mn2"><b>${esc(x.n || 'Своё блюдо')}</b><small>${esc((MEALS.find(m => m.key === x.meal) || {}).n || '')} · ${f0(x.k)} ккал · Б ${f1(x.p)} · Ж ${f1(x.f)} · У ${f1(x.c)}</small></span><button class="xbtn" data-act="man-del" data-rid="${R.id}" data-id="${x.id}" aria-label="Убрать запись">${IC.x}</button></div>`).join('')}</div>` : ''}<button class="ghost manadd" data-act="man-add" data-rid="${R.id}">${IC.plus}Добавить КБЖУ вручную</button></div>`;
   // 3. по каждому показателю: почему так → что исправить
   h += `<div class="sec-h">Почему так и что исправить</div><div class="whys">${A.cards.map(cardHTML).join('')}</div>`;
   // ошибки в карточках FatSecret — отдельно и коротко
@@ -1444,6 +1508,7 @@ function weekLabel(mon) {
 function mondayKey(k) { const d = keyDate(k), wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 // значения дня: весь день или итог приёма (null — приём не внесён)
 function dayVals(r, scope) {
+  r = withManual(r);
   if (!scope) return r.total;
   const m = r.meals.find(x => x.name === scope);
   return m && m.items.length ? (m.total || sumItems(m.items)) : null;
@@ -1455,7 +1520,7 @@ function metLvl(mk, v, Rg, scope) {
   return lvl(v, Rg[mk][0], Rg[mk][1], mk === 'f' && !scope ? Rg.fMin : null);
 }
 const MAIN_MEALS = ['Завтрак', 'Обед', 'Ужин'];
-const missing = r => MAIN_MEALS.filter(k => { const m = r.meals.find(x => x.name === k); return !(m && m.items.length); });
+const missing = r => { r = withManual(r); return MAIN_MEALS.filter(k => { const m = r.meals.find(x => x.name === k); return !(m && m.items.length); }); };
 const partialDay = r => !dyn.scope && missing(r).length > 0;
 const midOf = (Rg, mk) => (Rg[mk][0] + Rg[mk][1]) / 2;
 function setFocus(mk) { dyn.focus = mk; try { localStorage.setItem('racion:focus', mk); } catch (_) { } }
@@ -1776,7 +1841,10 @@ async function loadBuffer(buf) {
   try {
     const days = await parseReport(buf);
     pushUndo();
-    for (const R of days) S.reports = [{ id: uid(), addedAt: Date.now(), ...R }, ...S.reports.filter(r => !(r.key && r.key === R.key))];
+    for (const R of days) {
+      const old = S.reports.find(r => r.key && r.key === R.key); // ручные записи дня переезжают в свежую версию
+      S.reports = [{ id: uid(), addedAt: Date.now(), ...R, ...(old && old.manual && old.manual.length ? { manual: old.manual } : {}) }, ...S.reports.filter(r => !(r.key && r.key === R.key))];
+    }
     S.reports.sort((a, b) => (b.key || '').localeCompare(a.key || ''));
     S.reports = S.reports.slice(0, 120);
     const newest = days.map(d => d.key).sort().pop();
@@ -1846,6 +1914,8 @@ document.addEventListener('click', e => {
     case 'pdel': { const x = proteins().find(p => p.id === b.dataset.id); if (!x) break; pushUndo(); S.proteins = proteins().filter(p => p.id !== x.id); commit(); toast('Убрано: ' + x.n, true); break; }
     case 'preset': pushUndo(); S.proteins = null; commit(); toast('Стандартный список возвращён', true); break;
     case 'tedit': targetSheet(b.dataset.k); break;
+    case 'man-add': manualForm(b.dataset.rid); break;
+    case 'man-del': { const R = S.reports.find(r => r.id === b.dataset.rid); if (!R || !R.manual) break; pushUndo(); R.manual = R.manual.filter(x => x.id !== b.dataset.id); commit(); toast('Запись убрана', true); break; }
     case 'kcal': manualEdit(); S.targets.k = Math.max(1200, S.targets.k + +b.dataset.d); commit(); break;
     case 'prof': { const k = b.dataset.k, v = k === 'pace' || k === 'act' || k === 'workouts' ? +b.dataset.v : b.dataset.v; S.profile = { ...(S.profile || {}), [k]: v }; if (k === 'goal') S.profile.pace = defPace(v); commit(); break; }
     case 'auto-on': pushUndo(); S.auto = true; commit(); toast('Нормы посчитаны по формуле', true); break;
