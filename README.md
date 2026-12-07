@@ -47,4 +47,4 @@ node tools/build.mjs
 git add -A && git commit -m "..." && git push
 ```
 
-И артефакт — публикацией `index.html` по той же ссылке.
+И артефакт в Claude — по той же ссылке: страница должна быть полным документом, поэтому перед публикацией собирается `_artifact/index.html` (`<!DOCTYPE html>` + `<head>` из всего, что стоит до `<div id="app">`, остальное — в `<body>`; папка в git не идёт).
